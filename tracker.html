@@ -114,7 +114,7 @@ details > summary::-webkit-details-marker { display: none; }
 <div id="sheet" role="dialog" aria-modal="true"><div class="panel" id="sheetPanel"></div></div>
 <script>
 'use strict';
-const APP_VERSION = '27.11א';
+const APP_VERSION = '29.11';
 const AMOUNTS = ['½', '1', '1½', '2', '3'];
 // units: [singular, plural]
 const UNITS = [['יחידה', 'יחידות'], ['גרם', 'גרם'], ['קובייה', 'קוביות'], ['פרוסה', 'פרוסות'], ['כף', 'כפות'], ['כפית', 'כפיות'], ['כוס', 'כוסות'],
@@ -374,6 +374,9 @@ function invalidate() { _cycle = null; _workouts = null; _metrics = {}; }
 const isBleed = b => b === 'קל' || b === 'בינוני' || b === 'כבד';
 // a day can have a few kinds of bleeding (spotting at noon, bleeding starting at night); d.bleed stays the heaviest one
 function bleedList(d) { return d.bleeds && d.bleeds.length ? d.bleeds : d.bleed ? [d.bleed] : []; }
+// a craving can come back a few times a day: each time is kept (HH:MM, or '' when the time isn't known)
+function craveTimes(d, x) { const v = (d.craveT || {})[x]; if (Array.isArray(v)) return v; if (!(d.craves || []).includes(x)) return []; return [isHM(v) ? v : '']; }
+function craveLabel(d, x) { const L = craveTimes(d, x), t = L.filter(isHM).sort((a, b) => tKey(a).localeCompare(tKey(b))); return t.length ? t.join(' · ') + (L.length > t.length ? ' · +' + (L.length - t.length) : '') : L.length > 1 ? '×' + L.length : ''; }
 const BLEED_PARTS = ['בוקר', 'צהריים', 'ערב', 'לילה'];
 // when in the day: a rough part of the day is enough (older entries kept an exact time — shown as its part)
 function bleedPart(v) { if (BLEED_PARTS.includes(v)) return v; if (!isHM(v)) return ''; const h = +v.slice(0, 2); return h < dayStartH() ? 'לילה' : h < 12 ? 'בוקר' : h < 17 ? 'צהריים' : h < 22 ? 'ערב' : 'לילה'; }
@@ -776,7 +779,7 @@ function renderDay() {
       <label class="lbl" style="display:block" for="sleepNote">הערה על השינה (לא חובה)</label>
       <textarea id="sleepNote" class="input" rows="2" placeholder="לדוגמה: ערה מ-8, נרדמתי שוב בערך 9–10" data-input="sleepNote">${esc(d.sleepNote || '')}</textarea>`)}
     ${entrySecs}
-    ${section('food', 'אוכל', '#C0603A', foodsN ? (foodsN === 1 ? 'פריט אחד' : foodsN + ' פריטים') + (d.feel ? ' · תחושה ' + d.feel + '/5' : '') + (d.craves.length ? ' · ' + d.craves.join(', ') : '') : 'לא מולא', () => foodCard(s))}
+    ${section('food', 'אוכל', '#C0603A', foodsN ? (foodsN === 1 ? 'פריט אחד' : foodsN + ' פריטים') + (d.feel ? ' · תחושה ' + d.feel + '/5' : '') + (d.craves.length ? ' · ' + d.craves.map(x => craveTimes(d, x).length > 1 ? x + ' ×' + craveTimes(d, x).length : x).join(', ') : '') : 'לא מולא', () => foodCard(s))}
     ${section('supp', 'תוספים', '#8F6B1E', st.due ? st.done + ' מתוך ' + st.due + ' מנות' : 'אין מתוכננים היום', () => suppCard(s))}
     ${section('practice', 'תרגולים', '#8B6BA8', sess.length ? sess.length + ' · ' + Math.max(1, Math.round(sess.reduce((a, z) => a + (z.dur || 0), 0) / 60)) + ' דק׳' : 'אין', () => sessionsCard(s))}
     ${section('fit', 'כושר', '#3F6FA8', ws.length ? ws.map(w => (w.time ? w.time + ' ' : '') + w.name + ' ' + w.min + ' דק׳').join(', ') : 'לא תועד אימון', () => fitCard(s))}
@@ -906,7 +909,7 @@ function foodEditor(f, i) {
       <div style="margin-top:6px;padding:10px;border-radius:12px;background:#EEF5F1;border:1px solid #9CC5AE">
         ${parts.length ? `<div class="small" style="font-weight:700">המרכיבים הם:</div>
         <div class="wrap">${PARTS_MODES.map(([k, l]) => chip(k === 'one' && partsBaseOk(f) && f.partsFor !== 1 ? 'ל' + baseText(f.partsFor, f.partsUnit) : l, mode === k, 'pMode', k)).join('')}</div>
-        <div class="xs muted" style="margin-top:2px">${mode === 'add' ? 'החישוב: הערכים של ' + esc(f.name) + ' עצמה, ועוד המרכיבים כתוספת.'
+        <div class="xs muted" style="margin-top:2px">${mode === 'add' ? 'החישוב: הערכים של ' + esc(f.name) + ' עצמה, ועוד המרכיבים כתוספת.' + (weighed ? ' שקלת הכל ביחד, אז משקל התוספות יורד מהמשקל של המנה.' : '')
           : mode === 'one' ? `הכמויות של המרכיבים הן ל${baseText(f.partsFor, f.partsUnit)}, ומוכפלות לפי הכמות למעלה${f.qn != null ? ` (${esc(qtyText(f))}, פי ${+partsScale(f).toFixed(2)})` : ''}.`
           : weighed ? 'רשמת כמה גרם אכלת, אז המרכיבים קובעים רק את ההרכב, והכמות נלקחת מהמשקל.' : 'המנה עשויה מהמרכיבים, והחישוב לפיהם.'}</div>
         ${S.pModeNote ? `<div class="xs" style="margin-top:4px;color:#8A6A12">${esc(S.pModeNote)}</div>` : ''}
@@ -957,10 +960,12 @@ function foodCard(s) {
       ${chip('לא זוכרת שעה', !entryTime(), 'foodNoTime', '1')}${S.day === todayS() && S.foodTimeAuto === false ? `<button class="chip" style="min-height:36px" data-act="foodNow">עכשיו</button>` : ''}</div>
     ${entryTime() ? '<div class="xs muted" style="margin-top:2px">החלק ביום (בוקר, צהריים, ערב) נקבע לפי השעה.</div>' : `<div class="xs muted" style="margin-top:4px">באיזה חלק של היום?</div>${chips(SLOTS, x => S.slot === x, 'slot')}`}
     ${groups ? `<div style="margin-top:12px;border-top:1px solid var(--line2)">${groups}</div>` : ''}
-    <div class="lbl">חשקים ורתיעות</div><div class="wrap">${CRAVES.map(x => { const on = d.craves.includes(x), at = (d.craveT || {})[x]; return `<button type="button" class="chip" aria-pressed="${on}" data-act="crave" data-a="${esc(x)}">${esc(x)}${on && isHM(at) ? ` <span style="font-weight:600;opacity:.9">${at}</span>` : ''}</button>`; }).join('')}</div>
-    ${S.craveEdit && d.craves.includes(S.craveEdit) ? `<div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><label class="small muted" for="craveAt">${esc(S.craveEdit)}: מתי?</label>
-      <input id="craveAt" type="time" class="input" style="width:120px;min-height:40px" value="${isHM((d.craveT || {})[S.craveEdit]) ? d.craveT[S.craveEdit] : ''}" data-input="craveAt" data-a="${esc(S.craveEdit)}">
-      <button class="chip" data-act="craveDone">סגירה</button><button class="chip" style="color:#A3324A" data-act="craveOff" data-a="${esc(S.craveEdit)}">ביטול הסימון</button></div>` : ''}
+    <div class="lbl">חשקים ורתיעות</div><div class="wrap">${CRAVES.map(x => { const on = d.craves.includes(x), lab = on ? craveLabel(d, x) : ''; return `<button type="button" class="chip" aria-pressed="${on}" data-act="crave" data-a="${esc(x)}">${esc(x)}${lab ? ` <span style="font-weight:600;opacity:.9">${lab}</span>` : ''}</button>`; }).join('')}</div>
+    ${S.craveEdit && d.craves.includes(S.craveEdit) ? `<div style="margin-top:8px;padding:10px;border-radius:10px;background:var(--bg)">
+      <div class="small" style="font-weight:700">${esc(S.craveEdit)}: מתי? <span class="muted" style="font-weight:400">(אפשר כמה פעמים ביום)</span></div>
+      ${craveTimes(d, S.craveEdit).map((t, j) => `<div class="row" style="gap:8px;margin-top:6px"><input type="time" class="input" style="width:120px;min-height:40px" value="${isHM(t) ? t : ''}" data-input="craveAt" data-a="${esc(S.craveEdit)}" data-j="${j}" aria-label="שעה ${j + 1}">
+        ${craveTimes(d, S.craveEdit).length > 1 ? `<button class="iconbtn" style="width:34px;height:34px;color:var(--muted)" aria-label="הסרת הפעם הזאת" data-act="craveRm" data-a="${j}">${ICON.x}</button>` : ''}</div>`).join('')}
+      <div class="wrap" style="margin-top:6px"><button class="chip" data-act="craveMore">+ עוד פעם</button><button class="chip" data-act="craveDone">סגירה</button><button class="chip" style="color:#A3324A" data-act="craveOff" data-a="${esc(S.craveEdit)}">ביטול הסימון</button></div></div>` : d.craves.length ? '<div class="xs muted" style="margin-top:4px">לחיצה על סימון פותחת את השעות שלו, ואפשר להוסיף עוד פעם.</div>' : ''}
     <div class="lbl">איך הרגשת עם האוכל היום?</div>
     <div class="scale" style="grid-template-columns:repeat(5,minmax(0,1fr))">${[1, 2, 3, 4, 5].map(n => `<button aria-pressed="${d.feel === n}" style="background:${MOOD_DIV[n - 1]};color:${fgFor(MOOD_DIV[n - 1])}" data-act="feel" data-a="${n}" aria-label="תחושה ${n}">${n}</button>`).join('')}</div>
     <div class="between xs muted" style="margin-top:4px"><span>רע</span><span>מצוין</span></div>
@@ -1819,7 +1824,10 @@ function itemNut(f) {
   const partsQ = parts.filter(p => p.qty != null || p.qn != null);
   // the dish has its own values and the ingredients are toppings on it (a slice of cake + caramel + blueberries)
   if (f.partsAdd && hasNut(f.name) && parts.length) {
-    const base = itemNut(Object.assign({}, f, { parts: undefined, partsAdd: undefined }));
+    // weighed together with its toppings ("focaccia with parmesan, 120 g"): the dish itself is the weight minus the toppings
+    let bf = Object.assign({}, f, { parts: undefined, partsAdd: undefined });
+    if (f.unit === 'גרם' && f.qn > 0) { const tg = parts.reduce((a, p) => { const g = gramsOf(p.name, p); return a + (g ? g.g : 0); }, 0); if (tg > 0 && tg < f.qn) bf = Object.assign(bf, { qn: f.qn - tg, qty: String(+(f.qn - tg).toFixed(1)) }); }
+    const base = itemNut(bf);
     const top = itemNut({ name: '\u0000', parts, share: f.share });
     if (!base.v) return base;
     if (!top.v) return Object.assign({}, base, { partial: true, missing: (base.missing || []).concat(top.missing || []) });
@@ -2928,11 +2936,13 @@ const ACT = {
     const d = editDay(S.day); d.craveT = d.craveT || {};
     if (d.craves.includes(a)) { S.craveEdit = S.craveEdit === a ? null : a; render(); return; }
     d.craves.push(a);
-    if (S.day === todayS()) { d.craveT[a] = nowHM(); S.craveEdit = null; } else S.craveEdit = a;
+    if (S.day === todayS()) { d.craveT[a] = [nowHM()]; S.craveEdit = null; } else { d.craveT[a] = ['']; S.craveEdit = a; }
     save(); render();
   },
   craveOff: a => { const d = editDay(S.day); d.craves = d.craves.filter(x => x !== a); if (d.craveT) delete d.craveT[a]; S.craveEdit = null; save(); render(); },
   craveDone: () => { S.craveEdit = null; render(); },
+  craveMore: () => { const d = editDay(S.day), x = S.craveEdit; if (!x) return; d.craveT = d.craveT || {}; d.craveT[x] = craveTimes(d, x).concat([S.day === todayS() ? nowHM() : '']); save(); render(); },
+  craveRm: a => { const d = editDay(S.day), x = S.craveEdit; if (!x) return; const L = craveTimes(d, x).slice(); L.splice(Number(a), 1); d.craveT[x] = L; save(); render(); },
   foodNow: () => { S.foodTimeAuto = true; S.foodNoTime = false; render(); },
   foodTimeClear: () => { S.foodTime = ''; render(); },
   feel: a => { const d = editDay(S.day); d.feel = d.feel === Number(a) ? 0 : Number(a); save(); render(); },
@@ -2974,7 +2984,7 @@ const ACT = {
         items: d.foods.map(f => { const r = itemNut(f); return r && r.v ? Object.assign({ name: f.name }, nv(r.v), { unc: r1(r.unc), oilAssumedG: r.oilG ? r1(r.oilG) : undefined }) : { name: f.name, missing: (r && r.missing) || [f.name] }; }) };
     } catch (e) {} });
     const out = { app: 'tracker', version: 1, exportedAt: new Date().toISOString(), data: DATA, nutrition, workoutLog: wl, images,
-      legend: { bleed: 'bleed = the heaviest bleeding of the day (used for cycle counting); bleeds = all kinds marked that day in time order; bleedT = part of the day for each kind (בוקר/צהריים/ערב/לילה; older entries may hold HH:MM)', suppTaken: 'supplement value = HH:MM when taken, or true if no time', scales: 'mood score 1-5 (overall mood, optional), energy 1-5 (separate energy entries; older mood entries may also carry energy), pain 0-10, severity קלה<בינונית<חזקה<קשה, bristol 1-7', dayBoundary: 'a day runs until ' + pad(dayStartH()) + ':00 the next morning; entry/supplement/food times earlier than that (00:00-' + pad(dayStartH()) + ':00) happened in the night AFTER that day, not its early morning', foodCats: Object.fromEntries(FOOD_CATS), foodItems: 'a food item may be a meal: share = the fraction of the listed ingredients she ate (e.g. 0.5 = half the pot); parts = its ingredients (each with its own qty/unit and its own groups in foodLib), qty/unit on the item = the whole portion (e.g. 1 bowl); method = how it was cooked (מוקפץ adds oil, מטוגן adds fried+oil), on the dish or on each part; prep = home / bought / eaten out. The groups of an item = foodLib[name].cats + its parts\' cats + method', nutrition: 'foodLib[name].nut = estimated values per 100 g (kcal, p=protein, c=carbs, f=fat, fib=fiber); nutSrc user = typed by her (trust), est = estimate; g = grams per unit (מנה = typical portion). Day totals are estimates with ranges; settings.nutTarget = her daily targets' } };
+      legend: { craves: 'craves = the cravings marked that day; craveT = for each one, the list of times it came (HH:MM, or empty when unknown; older entries may hold one time or true)', bleed: 'bleed = the heaviest bleeding of the day (used for cycle counting); bleeds = all kinds marked that day in time order; bleedT = part of the day for each kind (בוקר/צהריים/ערב/לילה; older entries may hold HH:MM)', suppTaken: 'supplement value = HH:MM when taken, or true if no time', scales: 'mood score 1-5 (overall mood, optional), energy 1-5 (separate energy entries; older mood entries may also carry energy), pain 0-10, severity קלה<בינונית<חזקה<קשה, bristol 1-7', dayBoundary: 'a day runs until ' + pad(dayStartH()) + ':00 the next morning; entry/supplement/food times earlier than that (00:00-' + pad(dayStartH()) + ':00) happened in the night AFTER that day, not its early morning', foodCats: Object.fromEntries(FOOD_CATS), foodItems: 'a food item may be a meal: share = the fraction of the listed ingredients she ate (e.g. 0.5 = half the pot); parts = its ingredients (each with its own qty/unit and its own groups in foodLib), qty/unit on the item = the whole portion (e.g. 1 bowl); method = how it was cooked (מוקפץ adds oil, מטוגן adds fried+oil), on the dish or on each part; prep = home / bought / eaten out. The groups of an item = foodLib[name].cats + its parts\' cats + method', nutrition: 'foodLib[name].nut = estimated values per 100 g (kcal, p=protein, c=carbs, f=fat, fib=fiber); nutSrc user = typed by her (trust), est = estimate; g = grams per unit (מנה = typical portion). Day totals are estimates with ranges; settings.nutTarget = her daily targets' } };
     download('tracker-' + todayS() + '.json', JSON.stringify(out, null, 1));
     try { localStorage.setItem('tracker.lastBackup', todayS()); } catch (e) {}
     if (S.tab === 'settings' && !S.day) setTimeout(render, 300);
@@ -3026,7 +3036,7 @@ document.addEventListener('input', e => {
   else if (k === 'fNote') { const f = curFood(); if (f) { const v = el.value; if (v.trim()) f.note = v; else delete f.note; save(); } }
   else if (k === 'fT') { const f = editDay(S.day).foods[S.foodEdit]; if (f) { const had = !!f.t; if (el.value) { f.t = el.value; if (!f.slotSet) f.slot = slotOfTime(f.t); } else delete f.t; save(); if (had !== !!f.t) setTimeout(render, 0); } }
   else if (k === 'bleedAt') { const d = editDay(S.day); d.bleedT = d.bleedT || {}; if (el.value) d.bleedT[el.dataset.a] = el.value; else delete d.bleedT[el.dataset.a]; setBleeds(d, bleedList(d).slice()); save(); }
-  else if (k === 'craveAt') { const d = editDay(S.day); d.craveT = d.craveT || {}; d.craveT[el.dataset.a] = el.value || true; save(); }
+  else if (k === 'craveAt') { const d = editDay(S.day); d.craveT = d.craveT || {}; const x = el.dataset.a, L = craveTimes(d, x).slice(); L[Number(el.dataset.j || 0)] = el.value || ''; d.craveT[x] = L; save(); }
   else if (k === 'sleepNote') { editDay(S.day).sleepNote = el.value; save(); }
   else if (k === 'bedT') { editDay(S.day).bedT = el.value; save(); }
   else if (k === 'wakeT') { editDay(S.day).wakeT = el.value; save(); }
