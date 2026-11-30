@@ -1782,7 +1782,20 @@ const PACK_UNITS = ['קופסה', 'חפיסה', 'שקית'];
 const UNIT_SAME = { 'קופסה': 'חפיסה', 'חפיסה': 'קופסה' };
 const UNIT_G_FALLBACK = { 'כף': 15, 'כפית': 5, 'כוס': 200, 'חופן': 30, 'קערה': 300, 'מנה': 250, 'פרוסה': 30, 'קובייה': 10 };
 // oil that sticks to one ingredient cooked this way, as a share of its weight (≈15 g on a 250 g pan)
-const PART_OIL_FRAC = { 'מוקפץ': 0.06, 'מטוגן': 0.12 };
+const PART_OIL_FRAC = { 'מוקפץ': 0.06, 'מטוגן': 0.12, 'אפוי': 0.06, 'צלוי / גריל': 0.03 };
+// a plain ingredient (potato, vegetables, tofu, egg) cooked this way gets its oil; a cake "אפוי" does not,
+// nor a food whose name already says how it was cooked (its values were given cooked)
+const OILABLE_CATS = ['veg', 'carbs', 'eggs', 'soy', 'legumes'];
+function oilFracOf(name, method, asPart) {
+  const fr = PART_OIL_FRAC[method]; if (!fr) return 0;
+  if (String(name).includes(method.split(' ')[0])) return 0;
+  if (asPart && (method === 'מוקפץ' || method === 'מטוגן')) return fr; // an ingredient of a pan: as before
+  const cats = (DATA.foodLib[name] || {}).cats || [];
+  if (!cats.some(c => OILABLE_CATS.includes(c)) || cats.some(c => c === 'sugar' || c === 'gluten' || c === 'oil')) return 0;
+  return cats.includes('eggs') ? fr / 2 : fr; // an egg takes up little of the pan's oil
+}
+// vegetables lose water in the oven: weighed after baking, 100 g is about 120 g raw (USDA potato: raw 77, baked 93 kcal)
+function bakeWaterK(name, method, unit) { const cats = (DATA.foodLib[name] || {}).cats || []; return unit === 'גרם' && (method === 'אפוי' || method === 'צלוי / גריל') && (cats.includes('veg') || /תפו?ח(?:י)? אדמה|בטטה|דלעת/.test(name)) && !String(name).includes(method.split(' ')[0]) ? 1.2 : 1; }
 const METHOD_OIL_G = { 'מוקפץ': 15, 'מטוגן': 25 }; // she cooks with a generous amount of olive oil
 const OIL_100 = { kcal: 884, p: 0, c: 0, f: 100, fib: 0 };
 
@@ -1838,7 +1851,13 @@ function itemNut(f) {
   // the dish as a whole: when it has its own values and no measured ingredients (e.g. a bowl eaten out)
   if (hasNut(f.name) && (!parts.length || !partsQ.length || (f.qty != null && !partsQ.length))) {
     const gr = gramsOf(f.name, f); if (!gr) return { v: null, missing: [f.name + ' (אין גרמים ליחידה)'] };
-    return { v: scaleNut(lib.nut, gr.g), unc: combUnc(gr.unc, valUnc(f.name)), partial: false, missing: [], noQty: gr.noQty, estVals: valUnc(f.name) > 0.1 };
+    // one plain food cooked with oil (a baked potato, fried egg): its weight after cooking includes the oil
+    const ofr = !parts.length && !f.noOil ? oilFracOf(f.name, f.method) : 0;
+    if (ofr) { // weighed after cooking: the oil is inside that weight
+      const og = gr.g * ofr; const v = scaleNut(lib.nut, (f.unit === 'גרם' ? gr.g - og : gr.g) * bakeWaterK(f.name, f.method, f.unit)); const ov = scaleNut(OIL_100, og); NUT_KEYS.forEach(([k]) => { v[k] += ov[k]; });
+      return { v, unc: combUnc(combUnc(gr.unc, valUnc(f.name)), 0.6 * ov.kcal / Math.max(1, v.kcal)), partial: false, missing: [], noQty: gr.noQty, estVals: true, oilG: og };
+    }
+    return { v: scaleNut(lib.nut, gr.g * (parts.length ? 1 : bakeWaterK(f.name, f.method, f.unit))), unc: combUnc(gr.unc, valUnc(f.name)), partial: false, missing: [], noQty: gr.noQty, estVals: valUnc(f.name) > 0.1 };
   }
   if (!parts.length) return { v: null, missing: [f.name] };
   const v = {}; NUT_KEYS.forEach(([k]) => { v[k] = 0; });
@@ -1850,14 +1869,14 @@ function itemNut(f) {
     const pv = scaleNut(DATA.foodLib[p.name].nut, gr.g);
     const u = combUnc(gr.unc, valUnc(p.name)); if (gr.noQty) noQty = true; if (valUnc(p.name) > 0.1 && pv.kcal > 20) estVals = true;
     NUT_KEYS.forEach(([k]) => { v[k] += pv[k]; }); w += pv.kcal; uncSum += pv.kcal * u; uncV += pv.kcal * valUnc(p.name); got++; W += gr.g;
-    if (PART_OIL_FRAC[p.method] && !hasListedOil) { W += gr.g * PART_OIL_FRAC[p.method]; oilA += gr.g * PART_OIL_FRAC[p.method]; const ov = scaleNut(OIL_100, gr.g * PART_OIL_FRAC[p.method]); NUT_KEYS.forEach(([k]) => { v[k] += ov[k]; }); w += ov.kcal; uncSum += ov.kcal * 0.6; }
+    const pfr = oilFracOf(p.name, p.method, true); if (pfr && !hasListedOil) { W += gr.g * pfr; oilA += gr.g * pfr; const ov = scaleNut(OIL_100, gr.g * pfr); NUT_KEYS.forEach(([k]) => { v[k] += ov[k]; }); w += ov.kcal; uncSum += ov.kcal * 0.6; }
   });
   if (!got) return { v: null, missing };
   // cooking oil, unless oil is already listed as an ingredient
   // a typical pan's oil for a typical plate; with measured ingredients, in proportion to them (a slice of a stew gets a slice of the oil)
   const oilG = METHOD_OIL_G[f.method] && partsQ.length ? Math.min(METHOD_OIL_G[f.method], W * (PART_OIL_FRAC[f.method] || 0.06)) : METHOD_OIL_G[f.method];
   // (not when the oil was already counted per ingredient)
-  if (oilG && !hasListedOil && !parts.some(p => PART_OIL_FRAC[p.method])) {
+  if (oilG && !hasListedOil && !parts.some(p => oilFracOf(p.name, p.method, true))) {
     const ov = scaleNut(OIL_100, oilG); NUT_KEYS.forEach(([k]) => { v[k] += ov[k]; }); w += ov.kcal; uncSum += ov.kcal * 0.6; W += oilG; oilA += oilG;
   }
   // she weighed what she ate ("120 גרם" of the pan), or gave only the dish amount: the ingredients give the mix, her amount gives how much of it
