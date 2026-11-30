@@ -114,7 +114,7 @@ details > summary::-webkit-details-marker { display: none; }
 <div id="sheet" role="dialog" aria-modal="true"><div class="panel" id="sheetPanel"></div></div>
 <script>
 'use strict';
-const APP_VERSION = '29.11';
+const APP_VERSION = '30.11';
 const AMOUNTS = ['½', '1', '1½', '2', '3'];
 // units: [singular, plural]
 const UNITS = [['יחידה', 'יחידות'], ['גרם', 'גרם'], ['קובייה', 'קוביות'], ['פרוסה', 'פרוסות'], ['כף', 'כפות'], ['כפית', 'כפיות'], ['כוס', 'כוסות'],
@@ -1952,7 +1952,8 @@ function nutSummaryHtml(d) {
 // editing the values of one food (inside the item card or in the library)
 function nutEditorHtml(name, units) {
   const lib = DATA.foodLib[name] || {}; const nut = lib.nut || {}; const g = lib.g || {};
-  const us = [...new Set((units || []).filter(u => u && u !== 'גרם').concat(Object.keys(g)).concat(['מנה']))];
+  const us = [...new Set((units || []).filter(u => u && u !== 'גרם').concat(Object.keys(g)).concat(['יחידה', 'מנה']).concat((S.nutU && S.nutU[name]) || []))];
+  const more = UNITS.map(u => u[0]).filter(u => u !== 'גרם' && !us.includes(u) && !(UNIT_SAME[u] && us.includes(UNIT_SAME[u])));
   const inp = (attr, a, v, w) => `<input class="input" type="number" inputmode="decimal" min="0" step="any" style="width:${w || 80}px;min-height:38px" data-input="${attr}" data-a="${esc(a)}" value="${v != null ? esc(String(v)) : ''}">`;
   return `<div style="margin-top:8px;padding:10px;border-radius:10px;background:var(--bg)">
     <div class="small" style="font-weight:700">ערכים ל-100 גרם של ${esc(name)}</div>
@@ -1960,6 +1961,7 @@ function nutEditorHtml(name, units) {
     <div class="wrap" style="margin-top:6px;gap:8px">${NUT_KEYS.map(([k, l, u]) => `<label class="small" style="display:flex;flex-direction:column;gap:2px">${l} (${u})${inp('nut', name + '::' + k, nut[k])}</label>`).join('')}</div>
     <div class="small" style="font-weight:700;margin-top:10px">כמה שוקלת יחידה? <span style="font-weight:400">(בגרמים · אפשר עם נקודה עשרונית, למשל 1.2)</span></div>
     <div class="wrap" style="margin-top:6px;gap:8px">${us.map(u => `<label class="small" style="display:flex;flex-direction:column;gap:2px">${u === 'מנה' ? 'מנה רגילה (ג׳)' : esc(u) + ' (ג׳)'}${inp('ng', name + '::' + u, g[u], 72)}</label>`).join('')}</div>
+    ${more.length ? `<div class="xs muted" style="margin-top:8px">להוסיף משקל של:</div><div class="wrap" style="margin-top:4px;gap:6px">${more.map(u => `<button type="button" class="chip" style="min-height:34px;font-size:13px;padding:0 10px" data-act="nutU" data-a="${esc(name)}::${esc(u)}">+ ${esc(u)}</button>`).join('')}</div>` : ''}
     ${lib.nutSrc === 'est' ? `<div class="xs muted" style="margin-top:6px">${lib.nutNote ? esc(lib.nutNote) + ' (ערכים טיפוסיים, לא מוצר מסוים)' : 'הערכה שלי'}. אפשר לתקן.</div>` : lib.nutSrc === 'label' ? `<div class="xs muted" style="margin-top:6px">לפי התווית${lib.nutNote ? ': ' + esc(lib.nutNote) : ''}.</div>` : ''}
   </div>`;
 }
@@ -2845,6 +2847,7 @@ const ACT = {
   extra: a => { toggleIn(editDay(S.day).extras, a); save(); render(); },
   sleepH: a => { const d = editDay(S.day); d.sleepH = d.sleepH === a ? '' : a; save(); render(); },
   sleepQ: a => { const d = editDay(S.day); d.sleepQ = d.sleepQ === a ? '' : a; save(); render(); },
+  nutU: a => { const [n, u] = split2(a); S.nutU = S.nutU || {}; (S.nutU[n] = S.nutU[n] || []).push(u); render(); },
   morning: a => { const d = editDay(S.day); d.morning = d.morning === a ? '' : a; save(); render(); },
   wakes: a => { const d = editDay(S.day); d.wakes = d.wakes === a ? '' : a; save(); render(); },
   dream: a => { const d = editDay(S.day); d.dream = d.dream === a ? '' : a; save(); render(); },
