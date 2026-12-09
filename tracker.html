@@ -114,7 +114,7 @@ details > summary::-webkit-details-marker { display: none; }
 <div id="sheet" role="dialog" aria-modal="true"><div class="panel" id="sheetPanel"></div></div>
 <script>
 'use strict';
-const APP_VERSION = '30.11';
+const APP_VERSION = '9.12';
 const AMOUNTS = ['½', '1', '1½', '2', '3'];
 // units: [singular, plural]
 const UNITS = [['יחידה', 'יחידות'], ['גרם', 'גרם'], ['קובייה', 'קוביות'], ['פרוסה', 'פרוסות'], ['כף', 'כפות'], ['כפית', 'כפיות'], ['כוס', 'כוסות'],
@@ -813,7 +813,7 @@ function entrySummary(e) {
 function entryRow(e) {
   const x = entrySummary(e);
   return `<button type="button" class="tl-item" style="width:100%;background:none;border-left:none;border-right:none;border-bottom:none;text-align:right" data-act="editEntry" data-a="${e.id}" aria-label="עריכת רשומה ${esc(e.t)}">
-    <span class="tl-time">${esc(e.t)}${isNightT(e.t) ? '<span class="xs muted" style="display:block;font-weight:400">אחרי חצות</span>' : ''}</span>
+    <span class="tl-time">${e.t ? esc(e.t) : '<span class="xs" style="font-weight:600">במהלך היום</span>'}${isNightT(e.t) ? '<span class="xs muted" style="display:block;font-weight:400">אחרי חצות</span>' : ''}</span>
     <span class="dot" style="background:${x.c};margin-top:7px"></span>
     <span style="flex:1;min-width:0">
       <span style="display:block;font-size:15px;font-weight:700">${esc(x.title)}</span>
@@ -1038,7 +1038,7 @@ function renderSheet() {
   }
   $panel.innerHTML = `
     <div class="between"><h2 style="margin:0">${KIND_TITLE[c.kind]}${c.id ? ' · עריכה' : ''}</h2><button class="iconbtn" aria-label="סגירה" data-act="cClose">${ICON.x}</button></div>
-    <div class="row" style="margin:6px 0 12px"><label for="cTime" class="small muted">שעה</label><input id="cTime" type="time" class="input" style="width:130px;background:#fff" value="${esc(c.t)}" data-input="cTime"></div>
+    <div class="row" style="margin:6px 0 12px"><label for="cTime" class="small muted">שעה</label><input id="cTime" type="time" class="input" style="width:130px;background:#fff" value="${esc(c.t)}" data-input="cTime"><button type="button" class="chip" aria-pressed="${!c.t}" data-act="cNoTime">במהלך היום</button>${S.day === todayS() || !S.day ? '<button type="button" class="chip" data-act="cNow">עכשיו</button>' : ''}</div>${!c.t ? '<div class="xs muted" style="margin:-6px 0 10px">נרשם כתסמין כללי של היום, בלי שעה.</div>' : ''}
     ${body}
     <label class="lbl" for="cNote" style="display:block">הערה (לא חובה)</label>
     <textarea id="cNote" class="input" style="background:#fff" rows="2" placeholder="לדוגמה: בעיקר בשעות הערב המוקדמות" data-input="cNote">${esc(c.note)}</textarea>
@@ -1049,7 +1049,7 @@ function renderSheet() {
   $panel.scrollTop = keep;
 }
 function compToEntry(c) {
-  const base = { id: c.id || uid(), t: c.t || nowHM(), kind: c.kind, note: (c.note || '').trim() };
+  const base = { id: c.id || uid(), t: c.t != null ? c.t : nowHM(), kind: c.kind, note: (c.note || '').trim() };
   if (c.kind === 'mood') { const o = Object.assign(base, { emos: c.emos, intensity: c.intensity, score: c.score }); if (c.energy) o.energy = c.energy; return o; }
   if (c.kind === 'energy') return Object.assign(base, { energy: c.energy });
   if (c.kind === 'pain') return Object.assign(base, { side: c.side || '', areas: c.areas, pain: c.pain, types: c.types, impact: c.impact, when: c.when, help: c.help });
@@ -1874,7 +1874,10 @@ function itemNut(f) {
   if (!got) return { v: null, missing };
   // cooking oil, unless oil is already listed as an ingredient
   // a typical pan's oil for a typical plate; with measured ingredients, in proportion to them (a slice of a stew gets a slice of the oil)
-  const oilG = METHOD_OIL_G[f.method] && partsQ.length ? Math.min(METHOD_OIL_G[f.method], W * (PART_OIL_FRAC[f.method] || 0.06)) : METHOD_OIL_G[f.method];
+  // eggs take up little of the pan's oil: an omelette or scramble that is mostly egg gets half (≈ a teaspoon for 2 eggs)
+  const eggW = parts.filter(p => p.qty != null && (((DATA.foodLib[p.name] || {}).cats) || []).includes('eggs')).reduce((s, p) => { const gg = gramsOf(p.name, p); return s + (gg && gg.g || 0); }, 0);
+  const eggK = W > 0 && eggW >= 0.4 * W ? 0.5 : 1;
+  const oilG = METHOD_OIL_G[f.method] && partsQ.length ? Math.min(METHOD_OIL_G[f.method] * eggK, W * (PART_OIL_FRAC[f.method] || 0.06) * eggK) : METHOD_OIL_G[f.method];
   // (not when the oil was already counted per ingredient)
   if (oilG && !hasListedOil && !parts.some(p => oilFracOf(p.name, p.method, true))) {
     const ov = scaleNut(OIL_100, oilG); NUT_KEYS.forEach(([k]) => { v[k] += ov[k]; }); w += ov.kcal; uncSum += ov.kcal * 0.6; W += oilG; oilA += oilG;
@@ -2992,6 +2995,8 @@ const ACT = {
     if (S.suggest && S.day === todayS()) window.scrollTo({ top: 0, behavior: 'smooth' });
   },
   cDelete: () => { if (!confirm('למחוק את הרשומה?')) return; const d = editDay(S.day); d.entries = d.entries.filter(x => x.id !== S.comp.id); save(); ACT.cClose(); render(); },
+  cNoTime: () => { if (S.comp) { S.comp.t = ''; renderSheet(); } },
+  cNow: () => { if (S.comp) { S.comp.t = nowHM(); renderSheet(); } },
   cClose: () => { if (history.state && history.state.v === 'sheet') history.back(); else closeSheet(); },
   range: a => { S.range = Number(a); render(); },
   dayStart: a => { DATA.settings.dayStart = Number(a); invalidate(); save(); render(); },
