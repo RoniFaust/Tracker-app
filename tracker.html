@@ -114,7 +114,7 @@ details > summary::-webkit-details-marker { display: none; }
 <div id="sheet" role="dialog" aria-modal="true"><div class="panel" id="sheetPanel"></div></div>
 <script>
 'use strict';
-const APP_VERSION = '9.12';
+const APP_VERSION = '13.12';
 const AMOUNTS = ['½', '1', '1½', '2', '3'];
 // units: [singular, plural]
 const UNITS = [['יחידה', 'יחידות'], ['גרם', 'גרם'], ['קובייה', 'קוביות'], ['פרוסה', 'פרוסות'], ['כף', 'כפות'], ['כפית', 'כפיות'], ['כוס', 'כוסות'],
@@ -857,7 +857,7 @@ function qtyPicker(q, unit, actQ, actU, inp) {
       <input class="input" type="text" inputmode="text" style="width:96px;min-height:40px;background:#fff" placeholder="אחר: 30 / 5-7" value="${esc(q && !AMOUNTS.includes(q) ? q : '')}" data-input="${inp}" aria-label="כמות אחרת או טווח"></div>
     <div class="wrap" style="margin-top:6px">${UNITS.map(u => chip(u[0], unit === u[0], actU, u[0])).join('')}</div>`;
 }
-const SHARES = [[1, 'הכל'], [0.75, '¾'], [2 / 3, '⅔'], [0.5, '½'], [1 / 3, '⅓'], [0.25, '¼']];
+const SHARES = [[1, 'הכל'], [0.75, '¾'], [2 / 3, '⅔'], [0.5, '½'], [1 / 3, '⅓'], [0.25, '¼'], [1 / 6, '⅙'], [0.125, '⅛']];
 const shareName = x => (SHARES.find(s => Math.abs(s[0] - x) < 0.01) || [0, String(Math.round(x * 100)) + '%'])[1];
 function partsText(f) { return (f.parts || []).map(p => (qtyText(p) ? qtyText(p) + ' ' : '') + p.name + (p.method ? ' ' + p.method : '')).join(', ') + (f.share && f.share < 1 ? ` · אכלתי ${shareName(f.share)} מזה` : '') + (partsScale(f) !== 1 ? ` · הכמויות הן עבור ${baseText(f.partsFor, f.partsUnit)}, והחישוב לפי ${baseText(f.qn, f.unit)}` : ''); }
 // a text field that offers matching names from the library once 2 letters are typed (instead of the phone's long list)
@@ -1422,7 +1422,7 @@ function toolRow(x) {
     ${thumbHtml(x)}
     <button type="button" style="flex:1;min-width:0;text-align:right;background:none;border:none;padding:0" data-act="toolEdit" data-a="${x.id}" aria-label="עריכת ${esc(x.name)}">
       <span style="display:block;font-weight:700">${esc(x.name)}${x.pose ? ` <span class="xs muted" style="font-weight:600" dir="ltr">${esc(POSES[x.pose].en)}</span>` : ''}${x.url ? ' <span class="xs" style="color:var(--accent)">· וידאו</span>' : ''}</span>${WHEN[x.id] ? `<span style="display:block;font-size:13px;color:var(--ink2);margin:1px 0">${esc(WHEN[x.id])}</span>` : ''}<span class="xs muted">${esc(meta)}</span></button>
-    <button class="btn" style="min-height:42px;padding:0 16px;flex:0 0 auto" data-act="toolStart" data-a="${x.id}">התחלה</button></div>`;
+    <div style="display:flex;flex-direction:column;gap:4px;flex:0 0 auto"><button class="btn" style="min-height:40px;padding:0 16px" data-act="toolStart" data-a="${x.id}">התחלה</button><button class="btn soft" style="min-height:34px;padding:0 10px;font-size:13px" data-act="toolLog" data-a="${x.id}">כבר עשיתי</button></div></div>`;
 }
 function sessionRow(z) {
   const delta = z.before != null && z.after != null ? z.after - z.before : null;
@@ -1481,6 +1481,23 @@ function scale10(field, val) {
 function renderSession() {
   const z = S.sess, x = toolById(z.tool);
   const head = `<div class="between"><h2 style="margin:0">${esc(x.name)}</h2><button class="iconbtn" aria-label="סגירה" data-act="sessCancel">${ICON.x}</button></div>`;
+  if (z.step === 'log') {
+    const MS = [5, 10, 15, 20, 30, 45];
+    $panel.innerHTML = `${head}
+      <div class="small" style="color:var(--ink2);margin-top:6px">רישום של תרגול שכבר עשית, בלי טיימר.</div>
+      <div class="lbl">מתי?</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><input type="date" class="input" style="width:160px;background:#fff" value="${esc(z.day)}" max="${todayS()}" data-input="sLogD" aria-label="תאריך">
+        <input type="time" class="input" style="width:120px;background:#fff" value="${esc(z.t || '')}" data-input="sLogT" aria-label="שעה"></div>
+      <div class="lbl">כמה זמן?</div>
+      <div class="wrap">${MS.map(m => chip(m + ' דק׳', !z.logOther && z.logMins === m, 'sLogMins', String(m))).join('')}</div>
+      <input class="input" style="width:150px;margin-top:6px;background:#fff" inputmode="decimal" placeholder="אחר: דקות" value="${esc(z.logOther || '')}" data-input="sLogM" aria-label="דקות">
+      <div class="lbl">על מה עבדת?</div><div class="wrap">${FOCUS.map(f => chip(f, z.focus === f, 'sFocus', f)).join('')}</div>
+      <div class="lbl">העוצמה של ${esc(FOCUS_Q[z.focus] || z.focus)} לפני (לא חובה)</div>${scale10('before', z.before)}
+      <div class="lbl">ואחרי (לא חובה)</div>${scale10('after', z.after)}
+      <label class="lbl" style="display:block" for="sNote">הערה (לא חובה)</label><textarea id="sNote" class="input" style="background:#fff" rows="2" data-input="sNote">${esc(z.note)}</textarea>
+      <button class="btn block" style="margin-top:16px" data-act="sLogSave">שמירה</button>`;
+    return;
+  }
   if (z.step === 'before') {
     $panel.innerHTML = `${head}
       ${WHEN[x.id] ? `<div class="small" style="color:var(--ink2);margin-top:6px">${esc(WHEN[x.id])}</div>` : ''}
@@ -1747,6 +1764,17 @@ Object.assign(ACT_EXTRA, {
   tImgDel: () => { S.toolEd._img = null; S.toolEd._imgDel = true; renderToolEditor(); },
   toolDel: () => { if (!confirm('למחוק את "' + S.toolEd.name + '"? התרגולים שכבר נרשמו יישארו.')) return; IMG.del(S.toolEd.id); DATA.tools = DATA.tools.filter(y => y.id !== S.toolEd.id); save(); ACT.sheetClose(); render(); },
   toolStart: a => startSession(a),
+  toolLog: a => { startSession(a); if (!S.sess) return; Object.assign(S.sess, { step: 'log', t: nowHM(), logMins: 10, logOther: '' }); renderSession(); },
+  sLogMins: a => { S.sess.logMins = Number(a); S.sess.logOther = ''; renderSession(); },
+  sLogSave: () => {
+    const z = S.sess, x = toolById(z.tool); if (!z) return;
+    const mins = z.logOther ? qtyNum(z.logOther) : z.logMins;
+    if (!mins || !(mins > 0)) { toast('כמה דקות?'); return; }
+    const d = editDay(z.day); d.sessions = d.sessions || [];
+    d.sessions.push({ id: uid(), t: z.t || '', tool: x.id, name: x.name, type: x.type, focus: z.focus, before: z.before, after: z.after, dur: Math.round(mins * 60), note: (z.note || '').trim(), logged: true });
+    S.suggest = null; save(); ACT.sheetClose(); render();
+    const p = goalProgress(x, z.day); toast(p ? 'נרשם · ' + p.label + ': ' + p.done + '/' + p.n : 'נרשם');
+  },
   sFocus: a => { S.sess.focus = a; renderSession(); },
   sNum: a => { const [f, v] = a.split('::'); S.sess[f] = S.sess[f] === Number(v) ? null : Number(v); renderSession(); },
   sMins: a => { S.sess.mins = Number(a); renderSession(); },
@@ -3071,6 +3099,9 @@ document.addEventListener('input', e => {
   else if (k === 'tUrl') S.toolEd.url = el.value.trim();
   else if (k === 'tText') S.toolEd.text = el.value;
   else if (k === 'sNote') S.sess.note = el.value;
+  else if (k === 'sLogT') S.sess.t = el.value;
+  else if (k === 'sLogD') { if (el.value) S.sess.day = el.value; }
+  else if (k === 'sLogM') S.sess.logOther = el.value;
   else if (k === 'gText') S.sess.g.text = el.value;
   else if (k === 'gTask') S.sess.g.task = el.value;
   else if (k === 'gStep') S.sess.g.step = el.value;
