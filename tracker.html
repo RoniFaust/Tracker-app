@@ -114,7 +114,7 @@ details > summary::-webkit-details-marker { display: none; }
 <div id="sheet" role="dialog" aria-modal="true"><div class="panel" id="sheetPanel"></div></div>
 <script>
 'use strict';
-const APP_VERSION = '14.12c';
+const APP_VERSION = '17.12';
 const AMOUNTS = ['½', '1', '1½', '2', '3'];
 // units: [singular, plural]
 const UNITS = [['יחידה', 'יחידות'], ['גרם', 'גרם'], ['קובייה', 'קוביות'], ['פרוסה', 'פרוסות'], ['כף', 'כפות'], ['כפית', 'כפיות'], ['כוס', 'כוסות'],
@@ -860,7 +860,7 @@ function qtyPicker(q, unit, actQ, actU, inp) {
 const SHARES = [[1, 'הכל'], [0.75, '¾'], [2 / 3, '⅔'], [0.5, '½'], [1 / 3, '⅓'], [0.25, '¼'], [1 / 6, '⅙'], [0.125, '⅛']];
 const shareName = x => (SHARES.find(s => Math.abs(s[0] - x) < 0.01) || [0, String(Math.round(x * 100)) + '%'])[1];
 // a bare number (or 'מנה') at the top of a dish made of ingredients, e.g. 0.6 מנות = how much of the whole thing she ate
-function dishMul(f) { return (f.parts || []).length && partsMode(f) === 'all' && (!f.unit || f.unit === 'מנה') && f.qn > 0 && f.qn !== 1 ? f.qn : 1; }
+function dishMul(f) { if (!(f.parts || []).length || partsBaseOk(f) || (f.unit && f.unit !== 'מנה')) return 1; const q = f.qn != null && !isNaN(Number(f.qn)) ? Number(f.qn) : qtyNum(f.qty); return q > 0 && q !== 1 ? q : 1; }
 function partsText(f) { return (f.parts || []).map(p => (qtyText(p) ? qtyText(p) + ' ' : '') + p.name + (p.method ? ' ' + p.method : '')).join(', ') + (f.share && f.share < 1 ? ` · אכלתי ${shareName(f.share)} מזה` : '') + (dishMul(f) !== 1 ? ` · אכלתי פי ${+dishMul(f).toFixed(2)} מהמנה` : '') + (partsScale(f) !== 1 ? ` · הכמויות הן עבור ${baseText(f.partsFor, f.partsUnit)}, והחישוב לפי ${baseText(f.qn, f.unit)}` : ''); }
 // a text field that offers matching names from the library once 2 letters are typed (instead of the phone's long list)
 function sugInput(id, kind, attrs) { return `<div class="sug" style="position:relative;flex:1;min-width:0"><input id="${id}" class="input" autocomplete="off" enterkeyhint="done" data-sug="${kind}" ${attrs}><div class="sugbox" id="sug-${kind}" hidden></div></div>`; }
@@ -911,7 +911,7 @@ function foodEditor(f, i) {
       <div style="margin-top:6px;padding:10px;border-radius:12px;background:#EEF5F1;border:1px solid #9CC5AE">
         ${parts.length ? `<div class="small" style="font-weight:700">המרכיבים הם:</div>
         <div class="wrap">${PARTS_MODES.map(([k, l]) => chip(k === 'one' && partsBaseOk(f) && f.partsFor !== 1 ? 'ל' + baseText(f.partsFor, f.partsUnit) : l, mode === k, 'pMode', k)).join('')}</div>
-        <div class="xs muted" style="margin-top:2px">${mode === 'add' ? 'החישוב: הערכים של ' + esc(f.name) + ' עצמה, ועוד המרכיבים כתוספת.' + (weighed ? ' שקלת הכל ביחד, אז משקל התוספות יורד מהמשקל של המנה.' : '')
+        <div class="xs muted" style="margin-top:2px">${mode === 'add' ? 'החישוב: הערכים של ' + esc(f.name) + ' עצמה, ועוד המרכיבים כתוספת.' + (weighed ? (f.wInclParts !== false ? ' המשקל שרשמת כולל את התוספות, אז משקל התוספות יורד ממנו.' : ' המשקל שרשמת הוא של ' + esc(f.name) + ' בלבד, והתוספות נוספות עליו.') + `<div class="wrap" style="margin-top:6px">${chip('המשקל כולל את התוספות', f.wInclParts !== false, 'fWIncl', '1')}${chip('המשקל רק של המנה', f.wInclParts === false, 'fWIncl', '0')}</div>` : '')
           : mode === 'one' ? `הכמויות של המרכיבים הן ל${baseText(f.partsFor, f.partsUnit)}, ומוכפלות לפי הכמות למעלה${f.qn != null ? ` (${esc(qtyText(f))}, פי ${+partsScale(f).toFixed(2)})` : ''}.`
           : weighed ? 'רשמת כמה גרם אכלת, אז המרכיבים קובעים רק את ההרכב, והכמות נלקחת מהמשקל.' : 'המנה עשויה מהמרכיבים, והחישוב לפיהם.'}</div>
         ${S.pModeNote ? `<div class="xs" style="margin-top:4px;color:#8A6A12">${esc(S.pModeNote)}</div>` : ''}
@@ -1869,7 +1869,7 @@ function itemNut(f) {
   if (f.partsAdd && hasNut(f.name) && parts.length) {
     // weighed together with its toppings ("focaccia with parmesan, 120 g"): the dish itself is the weight minus the toppings
     let bf = Object.assign({}, f, { parts: undefined, partsAdd: undefined });
-    if (f.unit === 'גרם' && f.qn > 0) { const tg = parts.reduce((a, p) => { const g = gramsOf(p.name, p); return a + (g ? g.g : 0); }, 0); if (tg > 0 && tg < f.qn) bf = Object.assign(bf, { qn: f.qn - tg, qty: String(+(f.qn - tg).toFixed(1)) }); }
+    if (f.unit === 'גרם' && f.qn > 0 && f.wInclParts !== false) { const tg = parts.reduce((a, p) => { const g = gramsOf(p.name, p); return a + (g ? g.g : 0); }, 0); if (tg > 0 && tg < f.qn) bf = Object.assign(bf, { qn: f.qn - tg, qty: String(+(f.qn - tg).toFixed(1)) }); }
     const base = itemNut(bf);
     const top = itemNut({ name: '\u0000', parts, share: f.share });
     if (!base.v) return base;
@@ -2940,6 +2940,7 @@ const ACT = {
   dupMerge: a => { const [i, n] = split2(a); const g = dupGroups()[Number(i)]; if (!g) return; if (!confirm(`לאחד את ${g.length} השמות לשם "${n}"? כל הרישומים יעברו אליו.`)) return; mergeFoods(g, n); save(); render(); toast('אוחד'); },
   dupNo: a => { const g = dupGroups()[Number(a)]; if (!g) return; g.forEach(x => g.forEach(y => { if (x !== y) notDup(x, y); })); save(); render(); },
   wkMove: a => { const i = a.lastIndexOf('::'); const key = a.slice(0, i), to = a.slice(i + 2); DATA.workoutMove = DATA.workoutMove || {}; if (key.split('|')[0] === to) delete DATA.workoutMove[key]; else DATA.workoutMove[key] = to; invalidate(); save(); render(); toast('האימון הועבר'); },
+  fWIncl: a => { const f = curFood(); if (!f) return; if (a === '0') f.wInclParts = false; else delete f.wInclParts; save(); render(); },
   fShare: a => { const f = curFood(); if (!f) return; const x = Number(a); if (x >= 1) delete f.share; else f.share = x; save(); render(); },
   renOpen: () => { S.renOpen = !S.renOpen; S.renDraft = null; render(); },
   renDo: a => { const d = editDay(S.day); const i = S.foodEdit; const f = d.foods[i]; if (!f) return;
